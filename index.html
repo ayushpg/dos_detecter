@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>DoS Attack Detection Dashboard</title>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #0f172a;
+            color: #e5e7eb;
+            padding: 20px;
+        }
+
+        h1 { color: #38bdf8; }
+
+        input, button {
+            padding: 8px;
+            margin: 6px 0;
+            border-radius: 4px;
+            border: none;
+        }
+
+        button {
+            background: #38bdf8;
+            color: #020617;
+            cursor: pointer;
+        }
+
+        .box {
+            background: #020617;
+            padding: 12px;
+            border-radius: 6px;
+            margin-top: 12px;
+        }
+
+        .log {
+            height: 180px;
+            overflow-y: auto;
+            font-size: 14px;
+        }
+
+        .safe { color: #4ade80; }
+        .alert { color: #f87171; }
+    </style>
+</head>
+
+<body>
+
+<h1>🛡️ DoS Attack Detection System</h1>
+
+<input id="ip" placeholder="Enter IP address">
+<br>
+<button onclick="sendRequest()">Send Request</button>
+<button onclick="autoTraffic()">Auto Traffic</button>
+
+<div class="box">
+    <h3>Traffic Log</h3>
+    <div class="log" id="log"></div>
+</div>
+
+<div class="box">
+    <h3>Live Traffic Graph</h3>
+    <canvas id="trafficChart"></canvas>
+</div>
+
+<div class="box">
+    <h3>Blocked IPs</h3>
+    <ul id="blocked"></ul>
+</div>
+
+<script>
+let LIMIT = 5;
+let WINDOW = 10000;
+
+let requests = {};
+let blocked = new Set();
+
+let labels = [];
+let dataPoints = [];
+
+const ctx = document.getElementById("trafficChart");
+
+const chart = new Chart(ctx, {
+    type: "line",
+    data: {
+        labels: labels,
+        datasets: [{
+            label: "Requests per second",
+            data: dataPoints,
+            borderWidth: 2,
+            tension: 0.3
+        }]
+    },
+    options: {
+        scales: {
+            y: {
+                beginAtZero: true
+            }
+        }
+    }
+});
+
+let secondCount = 0;
+let reqPerSecond = 0;
+
+setInterval(() => {
+    secondCount++;
+    labels.push(secondCount);
+    dataPoints.push(reqPerSecond);
+    reqPerSecond = 0;
+
+    if(labels.length > 20) {
+        labels.shift();
+        dataPoints.shift();
+    }
+
+    chart.update();
+}, 1000);
+
+function sendRequest(ipInput = null) {
+    let ip = ipInput || document.getElementById("ip").value.trim();
+    let log = document.getElementById("log");
+
+    if(ip === "") return;
+
+    reqPerSecond++;
+
+    if(blocked.has(ip)) {
+        log.innerHTML += `<div class="alert">❌ Blocked request from ${ip}</div>`;
+        log.scrollTop = log.scrollHeight;
+        return;
+    }
+
+    let now = Date.now();
+
+    if(!requests[ip]) {
+        requests[ip] = { count: 1, time: now };
+    } else {
+        if(now - requests[ip].time <= WINDOW) {
+            requests[ip].count++;
+        } else {
+            requests[ip] = { count: 1, time: now };
+        }
+    }
+
+    if(requests[ip].count > LIMIT) {
+        blocked.add(ip);
+        log.innerHTML += `<div class="alert">🚨 DoS attack detected from ${ip}</div>`;
+        updateBlocked();
+    } else {
+        log.innerHTML += `<div class="safe">Request from ${ip}</div>`;
+    }
+
+    log.scrollTop = log.scrollHeight;
+}
+
+function updateBlocked() {
+    let list = document.getElementById("blocked");
+    list.innerHTML = "";
+    blocked.forEach(ip => {
+        list.innerHTML += `<li>${ip}</li>`;
+    });
+}
+
+function autoTraffic() {
+    let normalIPs = ["192.168.1.1","192.168.1.2","10.0.0.3"];
+    let attackIP = "203.0.113.9";
+
+    let interval = setInterval(() => {
+        sendRequest(normalIPs[Math.floor(Math.random() * normalIPs.length)]);
+        sendRequest(attackIP);
+        sendRequest(attackIP);
+    }, 400);
+
+    setTimeout(() => clearInterval(interval), 15000);
+}
+</script>
+
+</body>
+</html>
